@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>KITTEN增强（KITTEN-Enhance）</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <div class="mark">KE</div>
+        <div class="brand-text">
+          <h1>KITTEN增强</h1>
+          <p>KITTEN-Enhance · 让创作更自由</p>
+        </div>
+      </div>
+      <div class="pill"><span class="pill-dot"></span><span id="activeCount">0</span> 项开启</div>
+    </header>
+
+    <main class="panel">
+      <section class="group">
+        <div class="group-head">
+          <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
+          运行与渲染
+        </div>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="11" y="11" width="10" height="10" rx="2"/></svg></span>
+          <span class="meta">
+            <span class="name">无限制克隆体</span>
+            <span class="desc">解除克隆数量与单帧上限</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-unlimitedClone" data-key="unlimitedClone"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          <span class="meta">
+            <span class="name">积木显示优化</span>
+            <span class="desc">跳过视口外树行绘制，不影响高亮</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-blockPerf" data-key="blockPerf"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span>
+          <span class="meta">
+            <span class="name">舞台性能优化</span>
+            <span class="desc">底层关闭 PIXI 多级纹理与各向异性过滤</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-stagePerf" data-key="stagePerf"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg></span>
+          <span class="meta">
+            <span class="name">克隆体图形修正</span>
+            <span class="desc">沿存活克隆链重排层级，修正贴图前后颠倒</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-cloneLayer" data-key="cloneLayer"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+      </section>
+
+      <section class="group">
+        <div class="group-head">
+          <svg viewBox="0 0 24 24"><path d="m8 3 9 9-9 9"/></svg>
+          积木与列表
+        </div>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="m6 3 12 9-12 9V3Z"/></svg></span>
+          <span class="meta">
+            <span class="name">一步执行修复</span>
+            <span class="desc">修复内嵌重复执行提前跳出，保留安全护栏</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-fixWarp" data-key="fixWarp"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2M8 10h8M8 14h8M8 18h5"/></svg></span>
+          <span class="meta">
+            <span class="name">列表粘贴优化</span>
+            <span class="desc">超长内容分批写入，避免编辑器卡死</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-listPasteOpt" data-key="listPasteOpt"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h7"/></svg></span>
+          <span class="meta">
+            <span class="name">列表虚拟渲染</span>
+            <span class="desc">只绘制当前可见的列表行，保留输入焦点</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-listVirtual" data-key="listVirtual"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg></span>
+          <span class="meta">
+            <span class="name">导入作品优化</span>
+            <span class="desc">扩大对象池，减少大作品运行开销</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-importOpt" data-key="importOpt"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+      </section>
+
+      <section class="group">
+        <div class="group-head">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
+          上传与协作
+        </div>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+          <span class="meta">
+            <span class="name">音乐上传限制取消</span>
+            <span class="desc">解除格式、大小与文件选择限制</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-unlockAudio" data-key="unlockAudio"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg></span>
+          <span class="meta">
+            <span class="name">视频上传限制取消</span>
+            <span class="desc">解除格式、编码、大小与数量限制</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-unlockVideo" data-key="unlockVideo"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v10M15 4v10M3 14h18"/></svg></span>
+          <span class="meta">
+            <span class="name">MIDI 数量限制取消</span>
+            <span class="desc">解除 15 首 MIDI 创作与导入上限</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-unlockMidi" data-key="unlockMidi"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+
+      </section>
+
+      <section class="group">
+        <div class="group-head">
+          <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></svg>
+          协作
+        </div>
+
+        <label class="row">
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></svg></span>
+          <span class="meta">
+            <span class="name">协作菜单解锁</span>
+            <span class="desc">协作作品也能用「右键角色→添加到背包」「文件→保存到电脑」</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="opt-collabExport" data-key="collabExport"><span class="track"><span class="thumb"></span></span></span>
+        </label>
+      </section>
+
+      <section class="group">
+        <div class="group-head">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
+          资源导出
+        </div>
+
+        <button class="dl-row" id="dlAudio" type="button" disabled>
+          <span class="icon"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+          <span class="meta">
+            <span class="name">下载全部音频</span>
+            <span class="desc" id="audioInfo">检测编辑器中…</span>
+          </span>
+          <span class="dl-arrow">↓</span>
+        </button>
+        <div class="asset-list" id="audioList"></div>
+
+        <button class="dl-row" id="dlVideo" type="button" disabled>
+          <span class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></svg></span>
+          <span class="meta">
+            <span class="name">下载全部视频</span>
+            <span class="desc" id="videoInfo">检测编辑器中…</span>
+          </span>
+          <span class="dl-arrow">↓</span>
+        </button>
+        <div class="asset-list" id="videoList"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="status">设置已自动保存</span>
+      <span class="version">v2.1.9</span>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "KITTEN增强（KITTEN-Enhance）",
+  "version": "2.1.9",
+  "description": "KITTEN增强（KITTEN-Enhance）：修复协作「保存到电脑」（解除 save_local 内部第二处拦截）；面板去侧边滚动条并改圆角 UI；协作菜单解锁、资源导出 doc 驱动、中文名修复。",
+  "action": {
+    "default_title": "KITTEN增强（KITTEN-Enhance）",
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "downloads"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:19234/*",
+    "http://localhost:19234/*",
+    "https://kitten.codemao.cn/*",
+    "https://kitten4.codemao.cn/*",
+    "https://old-kitten.codemao.cn/*",
+    "https://exam-kitten.codemao.cn/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:19234/*",
+        "http://localhost:19234/*",
+        "https://kitten.codemao.cn/*",
+        "https://kitten4.codemao.cn/*",
+        "https://old-kitten.codemao.cn/*",
+        "https://exam-kitten.codemao.cn/*"
+      ],
+      "js": [
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1:19234/*",
+        "http://localhost:19234/*",
+        "https://kitten.codemao.cn/*",
+        "https://kitten4.codemao.cn/*",
+        "https://old-kitten.codemao.cn/*",
+        "https://exam-kitten.codemao.cn/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}
