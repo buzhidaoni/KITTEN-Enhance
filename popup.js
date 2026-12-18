@@ -139,8 +139,9 @@
 
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = '↓';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
       btn.title = '下载 ' + item.name;
+      btn.setAttribute('aria-label', '下载 ' + item.name);
       btn.addEventListener('click', function () {
         downloadKind(kind, item.index);
       });

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KITTEN增强（KITTEN-Enhance）",
-  "version": "2.1.9",
-  "description": "KITTEN增强（KITTEN-Enhance）：修复协作「保存到电脑」（解除 save_local 内部第二处拦截）；面板去侧边滚动条并改圆角 UI；协作菜单解锁、资源导出 doc 驱动、中文名修复。",
+  "version": "2.2.0",
+  "description": "KITTEN增强（KITTEN-Enhance）：界面按 Material Design 3 极简规范重做（纯色、无渐变、MD3 Switch/列表/卡片、弹性动效）；协作菜单解锁、资源导出、上传与性能增强。",
   "action": {
     "default_title": "KITTEN增强（KITTEN-Enhance）",
     "default_popup": "popup.html"
