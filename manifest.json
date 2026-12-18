@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KITTEN增强（KITTEN-Enhance）",
-  "version": "2.3.0",
-  "description": "KITTEN增强（KITTEN-Enhance）：新增扁平纯色猫咪图标；面板按 Material Design 3 极简规范（纯色无渐变、MD3 组件、弹性动效）；协作菜单解锁、资源导出、上传与性能增强。",
+  "version": "2.4.0",
+  "description": "KITTEN增强（KITTEN-Enhance）：新增后台继续运行（切换标签页/窗口时作品照常运行）；MD3 极简界面与 K 字母图标；协作菜单解锁、资源导出、上传与性能增强。",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

@@ -12,7 +12,8 @@
     listPasteOpt: false,
     cloneLayer: false,
     listVirtual: false,
-    collabExport: false
+    collabExport: false,
+    backgroundRun: false
   };
   // v2.1.4 移除的旧开关：一次性从 storage 删除，避免残留
   var REMOVED_KEYS = ['cloudLocal', 'cloudList'];

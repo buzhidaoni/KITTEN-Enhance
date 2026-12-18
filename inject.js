@@ -27,6 +27,9 @@
  *     JSON.parse / 网络文本作为辅助通道，提供逐项下载。
  *  5) 协作能力（collabExport 开关）：源码改写解除 bundle 里两处协作禁用判断，
  *     让原生菜单在协作作品里可用：右键角色→添加到背包、文件→保存到电脑。
+ *  6) 后台继续运行（backgroundRun 开关）：接管 requestAnimationFrame；
+ *     页面隐藏时改由 Web Worker 16ms 定时器驱动回调（不受后台 1 秒节流），
+ *     让作品在切换标签页/窗口后继续运行，可见时仍走原生 rAF。
  */
 (function () {
   'use strict';
@@ -48,7 +51,9 @@
     // 列表虚拟渲染
     listVirtual: false,
     // 协作时解锁原生菜单（右键角色添加到背包 / 文件保存到电脑）
-    collabExport: false
+    collabExport: false,
+    // 切到其他标签页/窗口后作品继续运行（Worker 帧驱动）
+    backgroundRun: false
   };
 
   function fresh() {
@@ -101,6 +106,205 @@
       };
     }
   };
+
+  /* ================================================================== *
+   * 0.5 后台继续运行（backgroundRun）
+   * 浏览器切到后台标签页时会停止调用 requestAnimationFrame，而 Kitten 的
+   * 主循环是 requestAnimationFrame -> K.update() -> requestAnimationFrame，
+   * 于是作品停在切换那一刻。本模块始终接管 rAF 回调并按可见性调度：
+   *  - 可见：用原生 rAF 刷队列（与原生行为一致）
+   *  - 隐藏且开关开启：用 Web Worker 的 16ms setInterval 发消息驱动刷新。
+   *    Worker 计时不受后台标签页 1 秒节流限制，作品得以继续运行。
+   *  - 隐藏且开关关闭：回调留在队列里，等重新可见再继续（原生暂停行为）
+   * 始终接管而不是按开关切换直通，是为了实时开关时能把已在等待的那一帧
+   * 一起接管，不必依赖刷新页面。
+   * ================================================================== */
+  var nativeRaf = typeof window.requestAnimationFrame === 'function'
+    ? window.requestAnimationFrame.bind(window)
+    : function (cb) { return setTimeout(function () { cb(nowMs()); }, 16); };
+  var nativeCaf = typeof window.cancelAnimationFrame === 'function'
+    ? window.cancelAnimationFrame.bind(window)
+    : function (id) { clearTimeout(id); };
+  var rafQueue = [];
+  var rafFlushing = null;
+  var rafSeq = 0;
+  var rafPending = false;
+  var rafPendingKind = '';
+  var rafHandle = null;
+  var bgWorker = null;
+  var bgWorkerUrl = '';
+  var bgWorkerRunning = false;
+  var bgFallbackTimer = null;
+
+  function nowMs() {
+    try {
+      if (window.performance && typeof performance.now === 'function') return performance.now();
+    } catch (e) {}
+    return Date.now();
+  }
+
+  function flushRaf(ts) {
+    rafPending = false;
+    rafPendingKind = '';
+    rafHandle = null;
+    var batch = rafQueue;
+    rafFlushing = batch;
+    rafQueue = [];
+    for (var i = 0; i < batch.length; i++) {
+      var item = batch[i];
+      if (item.cancelled) continue;
+      try {
+        item.cb(typeof ts === 'number' ? ts : nowMs());
+      } catch (err) {
+        // 不让单个回调的异常打断后续帧；异步抛出以便调试
+        (function (e) { setTimeout(function () { throw e; }, 0); })(err);
+      }
+    }
+    rafFlushing = null;
+    if (rafQueue.length) scheduleRaf();
+  }
+
+  function scheduleRaf() {
+    if (rafPending) return;
+    if (document.hidden) {
+      if (S.backgroundRun) {
+        rafPending = true;
+        rafPendingKind = 'worker';
+        startBgTicker();
+      } else {
+        // 关闭功能：保持原生行为，隐藏期间暂停，等可见后继续
+        rafPending = true;
+        rafPendingKind = 'wait';
+      }
+      return;
+    }
+    rafPending = true;
+    rafPendingKind = 'native';
+    rafHandle = nativeRaf(flushRaf);
+  }
+
+  function onBgTick() {
+    if (!S.backgroundRun) return;
+    if (document.hidden && rafPending && rafPendingKind === 'worker') {
+      flushRaf(nowMs());
+    }
+  }
+
+  function startBgTicker() {
+    if (bgWorkerRunning) return;
+    bgWorkerRunning = true;
+    if (!bgWorker) {
+      try {
+        var workerCode = "var t=null;onmessage=function(e){if(e.data==='start'){if(t===null)t=setInterval(function(){postMessage(1)},16);}else if(e.data==='stop'){if(t!==null){clearInterval(t);t=null;}}};";
+        bgWorkerUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+        bgWorker = new Worker(bgWorkerUrl);
+        bgWorker.onmessage = onBgTick;
+        bgWorker.onerror = function () {};
+      } catch (e) {
+        bgWorker = null;
+      }
+    }
+    if (bgWorker) {
+      try { bgWorker.postMessage('start'); } catch (e) {}
+    } else if (bgFallbackTimer === null) {
+      // Worker 被 CSP 拦截等极端情况的兜底（后台主线程计时器会被降频到 1s）
+      bgFallbackTimer = setInterval(onBgTick, 16);
+    }
+  }
+
+  function stopBgTicker() {
+    if (!bgWorkerRunning && bgFallbackTimer === null) return;
+    bgWorkerRunning = false;
+    if (bgWorker) {
+      try { bgWorker.postMessage('stop'); } catch (e) {}
+    }
+    if (bgFallbackTimer !== null) {
+      clearInterval(bgFallbackTimer);
+      bgFallbackTimer = null;
+    }
+  }
+
+  // 实时开关切换后调用：让已经在等待的那一帧按新设置继续/暂停
+  function applyBackgroundRun() {
+    if (!document.hidden) {
+      stopBgTicker();
+      if (rafQueue.length && (!rafPending || rafPendingKind === 'wait')) {
+        rafPending = false;
+        rafPendingKind = '';
+        rafHandle = null;
+        scheduleRaf();
+      }
+      return;
+    }
+    if (S.backgroundRun) {
+      if (rafPendingKind === 'native' || rafPendingKind === 'wait') {
+        if (rafPendingKind === 'native' && rafHandle !== null) {
+          try { nativeCaf(rafHandle); } catch (e) {}
+        }
+        rafPending = false;
+        rafPendingKind = '';
+        rafHandle = null;
+      }
+      if (rafQueue.length && !rafPending) scheduleRaf();
+    } else {
+      stopBgTicker();
+      if (rafPending && rafPendingKind === 'worker') {
+        rafPending = true;
+        rafPendingKind = 'wait';
+      }
+    }
+  }
+
+  // 接管 rAF / cancelAF
+  try {
+    window.requestAnimationFrame = function (cb) {
+      if (typeof cb !== 'function') throw new TypeError('requestAnimationFrame callback must be a function');
+      var id = ++rafSeq;
+      rafQueue.push({ id: id, cb: cb, cancelled: false });
+      scheduleRaf();
+      return id;
+    };
+    window.cancelAnimationFrame = function (id) {
+      var lists = [rafQueue, rafFlushing];
+      for (var l = 0; l < lists.length; l++) {
+        var list = lists[l];
+        if (!list) continue;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === id) { list[i].cancelled = true; return; }
+        }
+      }
+    };
+  } catch (e) {}
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      stopBgTicker();
+      if (rafPendingKind === 'worker' || rafPendingKind === 'wait') {
+        rafPending = false;
+        rafPendingKind = '';
+        rafHandle = null;
+      }
+      if (rafQueue.length) scheduleRaf();
+      return;
+    }
+    // 刚进入隐藏：把尚未触发的原生 rAF 转交给队列
+    if (rafPendingKind === 'native') {
+      if (rafHandle !== null) {
+        try { nativeCaf(rafHandle); } catch (e) {}
+      }
+      rafPending = false;
+      rafPendingKind = '';
+      rafHandle = null;
+    }
+    if (rafQueue.length) {
+      if (S.backgroundRun) {
+        scheduleRaf();
+      } else if (!rafPending) {
+        rafPending = true;
+        rafPendingKind = 'wait';
+      }
+    }
+  }, false);
 
   /* ================================================================== *
    * 1. 样式：积木显示优化 / 舞台性能优化
@@ -1122,11 +1326,13 @@
     var cloneChanged = S.unlimitedClone !== !!next.unlimitedClone;
     var warpChanged = S.fixWarp !== !!next.fixWarp;
     var importChanged = S.importOpt !== !!next.importOpt;
+    var bgChanged = S.backgroundRun !== !!next.backgroundRun;
     for (var k in DEFAULTS) {
       if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) S[k] = !!next[k];
     }
     applyCSS();
     if (cloneChanged || warpChanged || importChanged) reapplyConfig();
+    if (bgChanged) applyBackgroundRun();
   }, false);
 
   document.addEventListener('paste', onPasteCapture, true);

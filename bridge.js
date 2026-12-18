@@ -17,7 +17,8 @@
     listPasteOpt: false,
     cloneLayer: false,
     listVirtual: false,
-    collabExport: false
+    collabExport: false,
+    backgroundRun: false
   };
   var KEYS = Object.keys(DEFAULTS);
   // v2.1.4 移除的旧开关，读取后不再透传给页面
