@@ -15,9 +15,9 @@
     collabExport: false,
     backgroundRun: false
   };
-  // v2.1.4 移除的旧开关：一次性从 storage 删除，避免残留
+
   var REMOVED_KEYS = ['cloudLocal', 'cloudList'];
-  // 这些开关写死在 webpack 模块工厂源码或 canvas 创建参数里，改动后需刷新页面
+
   var REFRESH_KEYS = ['stagePerf', 'cloneLayer', 'collabExport',
     'unlockAudio', 'unlockVideo', 'unlockMidi'];
   var EDITOR_URL = /(127\.0\.0\.1:19234|localhost:19234|kitten\.codemao\.cn|kitten4\.codemao\.cn|old-kitten\.codemao\.cn|exam-kitten\.codemao\.cn)/i;
@@ -47,7 +47,6 @@
     countEl.textContent = n;
   }
 
-  // 不自动刷新：开关需要刷新才生效时，先问用户，同意后才刷新。
   function askRefresh() {
     if (!window.confirm('此设置需要刷新编辑器页面才能生效。\n现在刷新编辑器吗？')) {
       flash('设置已保存 · 刷新后生效');
@@ -62,7 +61,6 @@
     });
   }
 
-  // 初始状态：storage 里没有值时全部关闭
   chrome.storage.local.get(DEFAULTS, function (settings) {
     chrome.storage.local.get(LEGACY_CULL, function (legacy) {
       if (legacy && legacy[LEGACY_CULL]) settings.blockPerf = true;
@@ -81,7 +79,6 @@
     setTimeout(function () { statusEl.textContent = '设置已自动保存'; }, 1800);
   }
 
-  /* ---------- 资源导出 ---------- */
   function pageSummary() {
     var b = window.__kittenBoost;
     return b && b.getResourceSummary ? b.getResourceSummary() : null;
@@ -159,7 +156,7 @@
       runInPage(tabId, function () {
         var b = window.__kittenBoost;
         if (!b || !b.getResourceDataAsync) return null;
-        // 异步扫描 IndexedDB 拿回 base64，再交给 popup 渲染
+
         return Promise.all([
           b.getResourceDataAsync('audio'),
           b.getResourceDataAsync('video')
@@ -202,7 +199,7 @@
     }, function (id) {
       var err = chrome.runtime.lastError;
       if (id && !err) return;
-      // 某些环境不接受 data: URL，回退为 Blob URL
+
       fetch(item.url).then(function (r) { return r.blob(); }).then(function (blob) {
         var u = URL.createObjectURL(blob);
         chrome.downloads.download({ url: u, filename: item.name, conflictAction: 'uniquify' }, function () {

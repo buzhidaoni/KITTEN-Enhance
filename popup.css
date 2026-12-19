@@ -1,11 +1,7 @@
-/* KITTEN增强 · Material Design 3 (MD3) 极简面板
-   采用 MD3 baseline light 颜色 / 类型 / 形状 / Switch 规范；
-   交互动画参考 iOS 弹性过冲；无渐变、无 Emoji。 */
-
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* MD3 baseline light color scheme */
+
   --md-primary: #6750A4;
   --md-on-primary: #FFFFFF;
   --md-primary-container: #EADDFF;
@@ -24,23 +20,19 @@
   --md-outline-variant: #CAC4D0;
   --md-divider: rgba(73, 69, 79, .12);
 
-  /* MD3 state layers */
   --md-state-hover: rgba(103, 80, 164, .08);
   --md-state-press: rgba(103, 80, 164, .12);
 
-  /* MD3 shape scale */
   --md-shape-sm: 8px;
   --md-shape-md: 12px;
   --md-shape-lg: 16px;
 
-  /* MD3 emphasized / iOS spring easing */
   --md-ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --md-ease-standard: cubic-bezier(.2, 0, 0, 1);
 }
 
 html { background: var(--md-surface-container); }
 
-/* 隐藏侧边滚动条（保留滚动能力） */
 html, body { scrollbar-width: none; -ms-overflow-style: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar,
 .app::-webkit-scrollbar, .panel::-webkit-scrollbar { width: 0; height: 0; display: none; }
@@ -59,7 +51,6 @@ body {
 
 .app { padding-bottom: 2px; }
 
-/* ---------- Top app bar ---------- */
 .header {
   position: sticky;
   top: 0;
@@ -132,7 +123,6 @@ body {
   background: var(--md-primary);
 }
 
-/* ---------- Grouped cards ---------- */
 .panel {
   margin: 12px 12px 0;
   display: flex;
@@ -176,7 +166,6 @@ body {
   stroke-linejoin: round;
 }
 
-/* ---------- Rows ---------- */
 .row {
   display: flex;
   align-items: center;
@@ -214,7 +203,6 @@ body {
 .name { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--md-on-surface); }
 .desc { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
 
-/* ---------- MD3 Switch (52×32) ---------- */
 .switch { position: relative; width: 52px; height: 32px; flex: none; display: inline-block; }
 .switch input {
   position: absolute;
@@ -264,7 +252,6 @@ body {
   outline-offset: 2px;
 }
 
-/* ---------- Download rows ---------- */
 .dl-row {
   display: flex;
   align-items: center;
@@ -298,7 +285,6 @@ body {
 }
 .dl-arrow svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
 
-/* ---------- Per-asset download ---------- */
 .asset-list { border-top: 1px solid var(--md-divider); }
 .asset-list:empty { display: none; }
 .asset-item {
@@ -338,7 +324,6 @@ body {
 .asset-item button:active { background: var(--md-state-press); transform: scale(.92); }
 .asset-item button svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
 
-/* ---------- Footer ---------- */
 .footer {
   display: flex;
   justify-content: space-between;

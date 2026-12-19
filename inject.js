@@ -1,42 +1,8 @@
-/*
- * KITTEN增强（KITTEN-Enhance）—— 页面主世界注入脚本
- * 在 document_start 执行，早于编辑器 bundle。
- *
- * 覆盖 Kitten / Kitten4 / 本地 KITTEN4 网页客户端。
- * 所有功能均为独立开关，默认全部关闭，设置来自 bridge.js 同步的 localStorage。
- *
- * 实现手段：
- *  1) config 类：劫持 webpack chunk 加载，包装 ConfigImpl / get()，实时覆盖
- *     - 无限制克隆体     per_entity_clone_limit=null（总数不限，旧克隆不销毁）
- *                        entity_max_clones_per_frame=100000（每帧护栏）
- *     - 一步执行修复     max_warp_iterations=5e4 / warp_time_limit=1000ms（有限护栏）
- *     - 导入作品优化     扩大对象池预分配 + 关闭 reports_all_entities
- *  2) 源码改写（在 webpack 工厂执行前替换源码字符串，再 new Function 重建）：
- *     - 音乐 / 视频 / MIDI 上传限制
- *     - 克隆体图层修正：用 latest_order 单调递增 z_index，绕开已销毁尾节点导致的层级回退
- *     - 舞台性能：PIXI settings 关闭 mipmap / 各向异性过滤，减轻纹理与 GPU 负担
- *
- *  注意：云变量 / 云列表已彻底移除（历史网络拦截会让编辑器塌成窄竖条）。
- *  协作能力（v2.1.7）走「协作菜单解锁」开关，只对 bundle 里两处唯一的禁用
- *  判断做极小改写，不注入 DOM、不接管网络，避免竖条回归。
- *  3) DOM / CSS 层：
- *     - 列表虚拟渲染：content-visibility:auto 跳过视口外列表行与积木树行的绘制
- *     - 积木显示优化：禁用非积木 UI 动画，不碰 filter/shadow/visibility（保留高亮）
- *     - 列表粘贴优化：拦截 edit_list 的 paste，分帧写入
- *  4) 资源导出：从 IndexedDB（localforage）读回编辑器保存的音频/视频 base64，
- *     JSON.parse / 网络文本作为辅助通道，提供逐项下载。
- *  5) 协作能力（collabExport 开关）：源码改写解除 bundle 里两处协作禁用判断，
- *     让原生菜单在协作作品里可用：右键角色→添加到背包、文件→保存到电脑。
- *  6) 后台继续运行（backgroundRun 开关）：接管 requestAnimationFrame；
- *     页面隐藏时改由 Web Worker 16ms 定时器驱动回调（不受后台 1 秒节流），
- *     让作品在切换标签页/窗口后继续运行，可见时仍走原生 rAF。
- */
 (function () {
   'use strict';
 
   var STORAGE_KEY = '__kitten_boost_settings__';
 
-  // 全部开关默认关闭
   var DEFAULTS = {
     unlimitedClone: false,
     blockPerf: false,
@@ -48,11 +14,11 @@
     importOpt: false,
     listPasteOpt: false,
     cloneLayer: false,
-    // 列表虚拟渲染
+
     listVirtual: false,
-    // 协作时解锁原生菜单（右键角色添加到背包 / 文件保存到电脑）
+
     collabExport: false,
-    // 切到其他标签页/窗口后作品继续运行（Worker 帧驱动）
+
     backgroundRun: false
   };
 
@@ -70,19 +36,15 @@
       var obj = JSON.parse(raw);
       if (obj && typeof obj === 'object') {
         for (var k in out) if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = !!obj[k];
-        // 兼容残留的旧键：旧的「积木可视区优化」开启时并入「积木显示优化」
+
         if (obj.blockCulling) out.blockPerf = true;
       }
     } catch (e) {}
     return out;
   }
 
-  // 保持同一个对象引用：闭包里读到的永远是最新值
   var S = readSettings();
 
-  /* ================================================================== *
-   * 0. 对外配置接口（供源码改写后的代码读取实时设置）
-   * ================================================================== */
   window.__kittenBoost = {
     getSettings: function () { return JSON.parse(JSON.stringify(S)); },
     isConfigPatched: function () { return configClassPatched; },
@@ -107,18 +69,6 @@
     }
   };
 
-  /* ================================================================== *
-   * 0.5 后台继续运行（backgroundRun）
-   * 浏览器切到后台标签页时会停止调用 requestAnimationFrame，而 Kitten 的
-   * 主循环是 requestAnimationFrame -> K.update() -> requestAnimationFrame，
-   * 于是作品停在切换那一刻。本模块始终接管 rAF 回调并按可见性调度：
-   *  - 可见：用原生 rAF 刷队列（与原生行为一致）
-   *  - 隐藏且开关开启：用 Web Worker 的 16ms setInterval 发消息驱动刷新。
-   *    Worker 计时不受后台标签页 1 秒节流限制，作品得以继续运行。
-   *  - 隐藏且开关关闭：回调留在队列里，等重新可见再继续（原生暂停行为）
-   * 始终接管而不是按开关切换直通，是为了实时开关时能把已在等待的那一帧
-   * 一起接管，不必依赖刷新页面。
-   * ================================================================== */
   var nativeRaf = typeof window.requestAnimationFrame === 'function'
     ? window.requestAnimationFrame.bind(window)
     : function (cb) { return setTimeout(function () { cb(nowMs()); }, 16); };
@@ -156,7 +106,7 @@
       try {
         item.cb(typeof ts === 'number' ? ts : nowMs());
       } catch (err) {
-        // 不让单个回调的异常打断后续帧；异步抛出以便调试
+
         (function (e) { setTimeout(function () { throw e; }, 0); })(err);
       }
     }
@@ -172,7 +122,7 @@
         rafPendingKind = 'worker';
         startBgTicker();
       } else {
-        // 关闭功能：保持原生行为，隐藏期间暂停，等可见后继续
+
         rafPending = true;
         rafPendingKind = 'wait';
       }
@@ -207,7 +157,7 @@
     if (bgWorker) {
       try { bgWorker.postMessage('start'); } catch (e) {}
     } else if (bgFallbackTimer === null) {
-      // Worker 被 CSP 拦截等极端情况的兜底（后台主线程计时器会被降频到 1s）
+
       bgFallbackTimer = setInterval(onBgTick, 16);
     }
   }
@@ -224,7 +174,6 @@
     }
   }
 
-  // 实时开关切换后调用：让已经在等待的那一帧按新设置继续/暂停
   function applyBackgroundRun() {
     if (!document.hidden) {
       stopBgTicker();
@@ -255,7 +204,6 @@
     }
   }
 
-  // 接管 rAF / cancelAF
   try {
     window.requestAnimationFrame = function (cb) {
       if (typeof cb !== 'function') throw new TypeError('requestAnimationFrame callback must be a function');
@@ -287,7 +235,7 @@
       if (rafQueue.length) scheduleRaf();
       return;
     }
-    // 刚进入隐藏：把尚未触发的原生 rAF 转交给队列
+
     if (rafPendingKind === 'native') {
       if (rafHandle !== null) {
         try { nativeCaf(rafHandle); } catch (e) {}
@@ -306,34 +254,23 @@
     }
   }, false);
 
-  /* ================================================================== *
-   * 1. 样式：积木显示优化 / 舞台性能优化
-   * ================================================================== */
   var styleEl = document.createElement('style');
   styleEl.id = '__kitten_boost_style__';
   (document.head || document.documentElement).appendChild(styleEl);
 
-  // 只禁用「非积木 UI」的动画；绝不改积木 SVG 的 filter / shadow / visibility。
-  // Kitten 的积木立体感与「当前执行积木高亮」都靠 SVG filter 实现，
-  // 之前 filter:none !important 把高亮变成硬边半透明蓝块 —— 已移除。
   var BLOCK_CSS = [
     '.blocklyToolboxDiv, .blocklyTreeRow, .blocklyFlyoutCategory,',
     '.blocklyWidgetDiv, .blocklyTooltipDiv, .blocklyContextMenu {',
     '  transition: none !important;',
     '  animation: none !important;',
     '}',
-    // 视口裁剪提示：只限制布局/样式传播范围，不改积木节点可见性。
+
     '.injectionDiv { contain: layout style; }',
     '.blocklySvg { overflow: hidden; }',
-    // 积木树行很多时，让浏览器跳过视口外行的绘制（DOM 与命中检测保留）。
+
     '.blocklyTreeRow { content-visibility: auto; contain-intrinsic-size: auto 24px; }'
   ].join('\n');
 
-  // 列表虚拟渲染：只对「编辑列表对话框内部的滚动行」跳绘。
-  // 坑：早先版本的宽泛选择器 [class*="details--"] 会命中外层布局容器，
-  // 一旦容器是 flex/绝对定位，contain-intrinsic-size 会把它压成一条竖线
-  // （截图里 32px 宽的窄条），导致作品界面进不去。这里改为只在带滚动条、
-  // 明确是列表行的元素上生效，并强制保留最小尺寸，避免宽度塌陷。
   var LIST_VIRTUAL_CSS = [
     '[class*="edit_list"] [class*="list_item"] {',
     '  content-visibility: auto;',
@@ -362,9 +299,6 @@
       (S.stagePerf ? STAGE_CSS : '');
   }
 
-  /* ================================================================== *
-   * 2. WebGL 上下文优化（加载时生效）
-   * ================================================================== */
   (function patchGetContext() {
     var proto = window.HTMLCanvasElement && window.HTMLCanvasElement.prototype;
     if (!proto || proto.__kbGetContextPatched) return;
@@ -385,9 +319,6 @@
     };
   })();
 
-  /* ================================================================== *
-   * 3. config 类：克隆 / 一步执行 / 导入优化
-   * ================================================================== */
   var patchedFactories = new WeakSet();
   var patchedClasses = new WeakSet();
   var configInstances = [];
@@ -395,8 +326,6 @@
   var sourcePatchedCount = 0;
   var docProvider = null;
 
-  // 找到编辑器存放当前作品文档的对象（webpack 模块 TzHo 的导出 e）。
-  // 该对象同时提供 getDoc() 和 doc 属性，音频/视频的 base64 就在 doc 里。
   function findDocProvider(obj) {
     if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return null;
     if (typeof obj.getDoc === 'function' &&
@@ -472,31 +401,27 @@
         for (var k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k)) out[k] = cfg[k];
 
         if (needClone) {
-          // null -> clone_created 中 `null != limit` 为假，跳过自动销毁（真正的无限制）
+
           out.per_entity_clone_limit = null;
-          // 单帧克隆护栏：默认 300 太低，提到 100000（单帧足够多，但不至于一次同步
-          // 把几十万克隆全塞进同一帧导致卡死/内存爆掉）。超出部分留给下一帧。
+
           out.entity_max_clones_per_frame = 100000;
         }
 
         if (needWarp) {
-          // 用户脚本 800×400 = 32 万次迭代 + 每次克隆自己。
-          // 上轮把上限设成 2147483647 会让整个 warp 在一个同步 step 内跑完 -> 主线程卡死。
-          // 这里保留「有限护栏」：单次迭代上限 5 万、单步时间 1000ms，
-          // 足以让普通的「重复执行 N 次」在一步内跑完，又能在超大循环时 yield 让出主线程。
+
           out.max_warp_iterations_per_interpreter_step = 50000;
           out.warp_interpreter_millisecond_time_limit = 1000;
-          // 过程调用/栈深度同步放宽，避免嵌套重复执行提前跳出
+
           out.max_procedure_calls_per_interpreter_step = 500000;
           out.max_call_stack_size = 100000;
         }
 
         if (needImport) {
-          // 扩大对象池预分配，减少大作品初始化时的反复扩容
+
           out.block_pool_preallocation_size = Math.max(cfg.block_pool_preallocation_size || 0, 4096);
           out.opti_frame_pool_preallocation_size = Math.max(cfg.opti_frame_pool_preallocation_size || 0, 1024);
           out.opti_frame_pool_size_limit = 100000;
-          // 关闭「上报所有实体」诊断：多角色/多克隆作品每帧都要遍历实体树，关掉有实际收益
+
           out.reports_all_entities = false;
         }
 
@@ -548,7 +473,6 @@
     }
   }
 
-  // 只保留 store 引用用于读取作品 doc；不注入任何 DOM/菜单，避免布局破坏。
   var appStore = null;
   function captureStore(exports) {
     if (appStore || !exports || typeof exports !== 'object') return;
@@ -563,7 +487,6 @@
     } catch (e) {}
   }
 
-  // 运行时捕获原生导出函数与背包 action —— 只读捕获，不改写模块源码、不注入 DOM。
   var nativeExportSave = null;
   var saveBackpackAction = null;
   function captureCollabApi(exports) {
@@ -584,18 +507,9 @@
     } catch (e) {}
   }
 
-  /* ================================================================== *
-   * 4. 资源导出：doc 驱动 + IndexedDB 精确取值 + 辅助捕获
-   *
-   * 关键事实（bundle 逆向）：编辑器把音频/视频 base64 存进 localforage
-   * (IndexedDB: "kitten 1.0" / store "keyvaluepairs")，doc 里只留 id 与 cdn_url，
-   * 长 base64 已被清空。可靠做法是以 doc.audio / doc.theatre.videos 的 id 为准，
-   * 按 id 精确取 IndexedDB 的 base64（协作作品回退到 cdn_url），用元数据命名；
-   * 绝不扫描整个 IndexedDB 乱列缓存（那会在协作作品里显示一堆乱码音频）。
-   * ================================================================== */
   var capturedAssets = { audio: [], video: [] };
   var assetSeen = { audio: {}, video: {} };
-  var docMeta = { audio: {}, video: {} };   // id -> {name, url}
+  var docMeta = { audio: {}, video: {} };
 
   function extFromUrl(url, kind) {
     var m = /^data:(?:audio|video)\/([a-z0-9.+-]+)/i.exec(url || '');
@@ -611,7 +525,6 @@
     return kind === 'audio' ? 'mp3' : 'mp4';
   }
 
-  // 从作品元数据里取可读名字；兼容多种字段名与 CDN 文件名
   function nameFromUrl(u) {
     if (typeof u !== 'string' || !u || /^data:/i.test(u)) return '';
     var s = u.split(/[?#]/)[0];
@@ -637,7 +550,6 @@
     return '';
   }
 
-  // 修正 UTF-8 被按 Latin-1 解码产生的乱码（如 å¥½å¬）
   function fixMojibake(s) {
     if (typeof s !== 'string' || !/[\u00c0-\u00ff]/.test(s)) return s;
     try {
@@ -655,12 +567,12 @@
   }
 
   function addAsset(kind, url, name, id) {
-    // 同时接受 base64 data URI 与 CDN http(s) 链接（协作作品的资源多在 CDN）
+
     if (typeof url !== 'string' ||
         (url.indexOf('data:') !== 0 && !/^https?:\/\//i.test(url))) return;
     var key = String(id == null ? '' : id);
     if (assetSeen[kind][key]) {
-      // 已有条目但之前没有名字（IndexedDB 先到），补上元数据
+
       for (var i = 0; i < capturedAssets[kind].length; i++) {
         var cur = capturedAssets[kind][i].name;
         if (capturedAssets[kind][i].id === key && name &&
@@ -679,7 +591,6 @@
     });
   }
 
-  // 从 doc 里记录元数据（名称、顺序），url 即便被清空也要留 id
   function harvestMeta(doc) {
     if (!doc || typeof doc !== 'object') return;
     try {
@@ -720,7 +631,6 @@
     } catch (e) {}
   }
 
-  // 辅助通道：JSON.parse / XHR / fetch（能拿到完整 data URI 时直接用）
   (function hookJsonParse() {
     var origParse = window.JSON && window.JSON.parse;
     if (!origParse || origParse.__kplusAssetsHooked) return;
@@ -785,7 +695,6 @@
     };
   })();
 
-  // ---- 主通道：直接从 IndexedDB (localforage) 读回 base64 ----
   function idbOpen(dbName, storeName) {
     return new Promise(function (resolve, reject) {
       if (!window.indexedDB) return reject(new Error('no indexedDB'));
@@ -818,7 +727,7 @@
           if (!cursor) { try { ctx.db.close(); } catch (e) {} return resolve(out); }
           var k = String(cursor.key || '');
           var val = cursor.value;
-          // 只收 base64 资源，跳过作品 JSON 等大杂项
+
           if (val && typeof val === 'object' &&
               (val.audio || (val.theatre && val.theatre.videos))) {
             try { harvestMeta(val); } catch (e) {}
@@ -833,8 +742,6 @@
     }).catch(function () { return []; });
   }
 
-  // localforage 配置：name "kitten 1.0"，默认 store "keyvaluepairs"。
-  // 用几个可能的库名兜底，覆盖 Kitten3 / Kitten4 / 客户端差异。
   var IDB_CANDIDATES = [
     ['kitten 1.0', 'keyvaluepairs'],
     ['kitten 1.0', 'keyvaluestore'],
@@ -842,8 +749,6 @@
     ['kitten', 'keyvaluepairs']
   ];
 
-  // IndexedDB key 形如 "-<id>" 或 "<prefix>-<id>"，doc 里的 id 也可能带横线。
-  // 精确 -> 尾段 -> 双向包含，尽量拿到 doc 元数据里的真实名字。
   function matchAssetId(rawKey) {
     if (!rawKey) return null;
     var cands = [rawKey];
@@ -864,7 +769,7 @@
   }
 
   function scanIndexedDB() {
-    // 扫描前主动抓一次 doc 元数据；否则 docMeta 为空会把 hash key 当名字显示
+
     try { harvestMeta(getLiveDoc()); } catch (e) {}
     try { harvestMeta(storeDoc()); } catch (e) {}
     var chain = Promise.resolve([]);
@@ -875,7 +780,7 @@
       });
     });
     return chain.then(function (items) {
-      // 按 id 在 IndexedDB 缓存里找 base64；找不到就用 doc 里的 cdn_url
+
       function findItem(id) {
         if (!id) return null;
         for (var i = 0; i < items.length; i++) {
@@ -895,8 +800,7 @@
       var vIds = Object.keys(docMeta.video);
 
       if (aIds.length || vIds.length) {
-        // 当前作品 doc 驱动：只列作品真正引用的资源，避免把 IndexedDB 里
-        // 其它作品/历史缓存的 base64 全列出来（协作作品里曾显示一堆乱码音频）。
+
         aIds.forEach(function (id) {
           var meta = docMeta.audio[id] || {};
           var it = findItem(id);
@@ -912,8 +816,7 @@
           addAsset('video', url, nice, id);
         });
       } else {
-        // doc 元数据确实拿不到（例如刚导入还没解析）：保守扫描本地缓存，
-        // 名字用「音频 N / 视频 N」，绝不用 hash key 当名字。
+
         items.forEach(function (it) {
           var kind = null;
           if (/^data:audio\//i.test(it.value)) kind = 'audio';
@@ -979,16 +882,12 @@
     });
   }
 
-  // 异步版：先扫 IndexedDB 补齐资源，再返回数据。popup 用它做可靠检测。
   function getResourceDataAsync(kind) {
     return scanIndexedDB().then(function () {
       return resourceData(kind);
     });
   }
 
-  /* ================================================================== *
-   * 4b. 协作能力（安全）：运行时原生函数 + store dispatch，不碰 DOM
-   * ================================================================== */
   function storeState() {
     if (!appStore) return null;
     try {
@@ -1034,96 +933,86 @@
     } catch (e) { return false; }
   }
 
-  /* ================================================================== *
-   * 4. 源码改写：上传 / MIDI 限制（在模块执行前替换常量与校验分支）
-   * ================================================================== */
   var SOURCE_RULES = [
-    // 音乐：格式白名单（三种音频 mime -> 放行全部）
+
     {
       key: 'unlockAudio',
       find: 'function De(e){return!!Object.prototype.hasOwnProperty.call(K,e.type)}',
       repl: 'function De(e){return!0}'
     },
-    // 音乐：大小 10MB -> 不限制
+
     {
       key: 'unlockAudio',
       find: 'function je(e){return!(e.size>10485760)}',
       repl: 'function je(e){return!0}'
     },
-    // 音乐：文件选择框 accept 限制
+
     {
       key: 'unlockAudio',
       find: 'accept:".mp3, .wav"',
       repl: 'accept:"audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.wma"'
     },
-    // 视频：格式（仅 mp4）
+
     {
       key: 'unlockVideo',
       find: 'P=function(e){return"video/mp4"===e.type||',
       repl: 'P=function(e){return!0||"video/mp4"===e.type||'
     },
-    // 视频：大小 20MB -> 不限制
+
     {
       key: 'unlockVideo',
       find: 'Y=function(e){return!(e.size>20971520)||',
       repl: 'Y=function(e){return!0||!(e.size>20971520)||'
     },
-    // 视频：个数（最多 1 个）
+
     {
       key: 'unlockVideo',
       find: 'G=function(){var e=c()(O.e.getDoc().theatre.videos);return 0===l()(e)||',
       repl: 'G=function(){var e=c()(O.e.getDoc().theatre.videos);return!0||0===l()(e)||'
     },
-    // 视频：编码头校验（ftyp / avc1）
+
     {
       key: 'unlockVideo',
       find: 'B=function(e){var t=new Uint8Array(e).slice(0,12)',
       repl: 'B=function(e){return!0;var t=new Uint8Array(e).slice(0,12)'
     },
-    // MIDI：创作个数 15 -> 不限制
+
     {
       key: 'unlockMidi',
       find: 'var i="cmao-midi_",o=15,a={',
       repl: 'var i="cmao-midi_",o=2147483647,a={'
     },
-    // 克隆体图层修正（底层）：原实现只取链表尾节点，尾节点对应的克隆体已被销毁时
-    // 直接退回本体 z+1，后续所有克隆都压在本体同一层，表现为贴图前后颠倒。
-    // 改为沿 prev_node 回溯到最近一个「仍然存活」的克隆，再取其 z+1。
+
     {
       key: 'cloneLayer',
       find: 'var s=a.z_index_linked_list.get_final();if(s){var c=this.get_actor(s.id);c?r=c.get_z_index()+1:a.z_index_linked_list.remove(s.id)}',
       repl: 'var s=a.z_index_linked_list.get_final();while(s){var c=this.get_actor(s.id);if(c){r=c.get_z_index()+1;break}a.z_index_linked_list.remove(s.id);s=s.prev_node}'
     },
-    // 舞台性能（底层 PIXI settings）：关闭 mipmap 与各向异性过滤，避免每个精灵纹理
-    // 生成多级纹理、减少显存与采样开销；对大量克隆体作品收益明显。
+
     {
       key: 'stagePerf',
       find: 'MIPMAP_TEXTURES:P.POW2,ANISOTROPIC_LEVEL:0,RESOLUTION:1,FILTER_RESOLUTION:1',
       repl: 'MIPMAP_TEXTURES:0,ANISOTROPIC_LEVEL:0,RESOLUTION:1,FILTER_RESOLUTION:1'
     },
-    // 协作：右键角色「添加到背包」——原实现在协作作品里只弹"已禁用"提示。
-    // 把 is_coll_work 三元判断改成恒 false，直接走原生 action_send_save_backpack_request。
+
     {
       key: 'collabExport',
       find: 'n.props.is_coll_work?n.props.show_toast({content:"sprites/context_menu/disabled_add_to_my_backpack"})',
       repl: '!1?n.props.show_toast({content:"sprites/context_menu/disabled_add_to_my_backpack"})'
     },
-    // 协作：文件菜单「保存到电脑」——原实现 n=is_coll_work,i=role,
-    // o=n&&i===Collaborator 作为 disable 标志。把 o 恒为 false，菜单即可点击。
+
     {
       key: 'collabExport',
       find: 'var e=r.props,t=e.ui_cfg,n=e.is_coll_work,i=e.role,o=n&&i===ln.b.Collaborator',
       repl: 'var e=r.props,t=e.ui_cfg,n=e.is_coll_work,i=e.role,o=!1'
     },
-    // 协作：save_local / save_local_overwrite 内部第二处拦截（出现 2 次）。菜单解锁后
-    // 点击仍只弹"已禁用"提示不执行 export_save。把 is_coll_work&&role===Collaborator
-    // 恒为 false，使点击真正走 export_save 下载 BCM 到本地。
+
     {
       key: 'collabExport',
       find: 'r.props.is_coll_work&&r.props.role===ln.b.Collaborator?r.props.show_toast({content:"save_local/disabled_saving_file_local"})',
       repl: '!1?r.props.show_toast({content:"save_local/disabled_saving_file_local"})'
     },
-    // v2.1.4：协作导出/云变量/云列表相关规则已全部移除，仅保留下列安全改写。
+
   ];
 
   function rewriteFactorySource(src) {
@@ -1141,7 +1030,7 @@
   }
 
   function maybeRewriteFactory(orig) {
-    // 只在任一相关开关打开时才尝试字符串化，减小常态开销
+
     if (!(S.unlockAudio || S.unlockVideo || S.unlockMidi || S.cloneLayer ||
           S.stagePerf || S.collabExport)) return orig;
     var src;
@@ -1149,7 +1038,7 @@
     var rewritten = rewriteFactorySource(src);
     if (!rewritten) return orig;
     try {
-      // webpack 模块工厂签名固定为 function(module, exports, require)
+
       var fn = new Function('return (' + rewritten + ')')();
       sourcePatchedCount++;
       return fn;
@@ -1158,9 +1047,6 @@
     }
   }
 
-  /* ================================================================== *
-   * 5. 劫持 webpackJsonp，替换/包装模块工厂
-   * ================================================================== */
   function patchModules(map) {
     if (!map || typeof map !== 'object') return;
     for (var id in map) {
@@ -1175,8 +1061,7 @@
           var args = arguments;
           var result;
           if (patched !== orig) {
-            // 改写过的工厂：一旦执行抛错，立刻回退到原始工厂重新执行，
-            // 避免某条改写规则与当前 bundle 不匹配时让整个作品加载失败。
+
             try {
               result = patched.apply(this, args);
             } catch (e) {
@@ -1195,9 +1080,6 @@
     }
   }
 
-  // webpack runtime: var n = this.webpackJsonp = this.webpackJsonp || [], o = n.push.bind(n);
-  //                 n.push = c; n = n.slice(); ...
-  // o 会被当作 parentJsonpFunction 调用，因此它必须是“包装 + 原生 push”，不能转发给 c。
   var realHandler = null;
   var installed = false;
 
@@ -1227,25 +1109,12 @@
     Object.defineProperty(window, 'webpackJsonp', {
       configurable: true,
       get: function () { return queue; },
-      set: function () { /* 忽略页面重新赋值，保留我们的队列 */ }
+      set: function () {   }
     });
   } catch (e) {
     window.webpackJsonp = queue;
   }
 
-  /* ================================================================== *
-   * 6. DOM 层：积木可视区渲染 / 列表粘贴优化 / 克隆体图层
-   * ================================================================== */
-
-  // --- 6a. 积木视口优化 -----------------------------------------------
-  // 说明：Blockly 自身已按 SVG 视口裁剪绘制。早期版本用 visibility:hidden 主动隐藏
-  // 视口外积木 + 每 800ms 全量 getBoundingClientRect 扫描，既破坏选中/高亮，
-  // 又因强制同步布局造成"卡一下"。现改为纯 CSS contain 提示，不再触碰积木 DOM。
-
-  // --- 6b. 列表粘贴优化 ------------------------------------------------
-  // 在 edit_list 对话框里粘贴超多行文本时，原实现一次性 splice 全部行并
-  // setState -> React 渲染上万个 input 导致卡死。这里在捕获阶段拦截 paste，
-  // 把超长文本改成分批写入（每帧最多 200 行），UI 保持响应。
   var LIST_BATCH = 200;
 
   function findListDialog() {
@@ -1260,17 +1129,14 @@
     try { text = e.clipboardData.getData('text/plain'); } catch (err) { return; }
     if (!text || text.indexOf('\n') === -1) return;
     var lines = text.replace(/\t/g, '  ').replace(/\r(\n)?/g, '\n').split('\n');
-    if (lines.length <= LIST_BATCH) return; // 短文本交给原逻辑
+    if (lines.length <= LIST_BATCH) return;
 
     var target = e.target;
     if (!target || !target.classList || !/value_input/.test(target.className)) return;
 
-    // 阻止原paste：原 React onPaste 会一次性写入全部行
     e.preventDefault();
     e.stopPropagation();
 
-    // 逐行模拟键盘输入：聚焦第一个输入，写入后触发 Tab/Enter 让 React 自己建行。
-    // 使用 input 事件 + 原生 setter，保证 React onChange 能收到。
     var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     var idx = 0;
     target.focus();
@@ -1288,34 +1154,21 @@
         }
         setter.call(el, chunk[i]);
         el.dispatchEvent(new Event('input', { bubbles: true }));
-        // 触发下一个输入框（React 的 onKeyDown 会新增一行）
+
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
       }
       idx = end;
       if (idx < lines.length) {
-        setTimeout(step, 0); // 让出主线程，浏览器完成一次绘制
+        setTimeout(step, 0);
       }
     }
     setTimeout(step, 0);
   }
 
-  // --- 6c. 克隆体图层修复 ---------------------------------------------
-  // Kitten 的克隆体 z-index 通过 z_index_linked_list 维护；大量克隆时链表
-  // 顺序可能与 actor_container 的实际顺序错位，表现为贴图前后层级颠倒。
-  // 这里在 set_z_index 被调用后，按 actor_container.children 的实际顺序
-  // 重新同步 Pixi 显示对象的 zIndex，保证「后创建的克隆体在上层」。
   function patchCloneLayer() {
-    // 通过遍历 PIXI Container 原型寻找 setChildIndex 所在类不可靠；
-    // 采用事件方式：监听 config_updated 之后无法确定，因此改为在 DOM 层
-    // 对舞台 canvas 不做处理，转而依赖 config 中 deterministic 关闭。
-    // 真正的修正放在 ConfigImpl.get()：关闭 deterministic 模式下克隆的
-    // 延迟层级重排（由 fixWarp 一并处理），此处仅保留开关占位以便开关独立。
+
   }
 
-
-  /* ================================================================== *
-   * 7. 接收设置变化，实时应用
-   * ================================================================== */
   applyCSS();
 
   window.addEventListener('message', function (e) {
@@ -1337,7 +1190,6 @@
 
   document.addEventListener('paste', onPasteCapture, true);
 
-  // 暴露给自测
   window.__kittenBoost.getSourceRules = function () {
     return SOURCE_RULES.map(function (r) { return { key: r.key, find: r.find }; });
   };
